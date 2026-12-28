@@ -13,26 +13,6 @@ import umap.umap_ as umap
 from app.config.config import METADATA_COLUMNS
 
 
-def get_umap_markers(data: pd.DataFrame, marker_list: list[str]) -> tuple[list[str], list[str]]:
-    """Separate requested markers into usable and missing or empty columns.
-
-    Args:
-        data: Table searched for marker columns.
-        marker_list: Marker names to check, in desired order.
-
-    Returns:
-        Two lists: usable marker names, then absent, metadata, or nonnumeric names.
-    """
-    available, missing = [], []
-    for marker in marker_list:
-        if marker not in data.columns or marker in METADATA_COLUMNS:
-            missing.append(marker)
-            continue
-        values = pd.Series(pd.to_numeric(pd.Series(data[marker]), errors="coerce"), dtype=float)
-        (available if values.notna().any() else missing).append(marker)
-    return available, missing
-
-
 def get_axis_limits(
     x: np.ndarray, y: np.ndarray, pad_frac: float = 0.08
 ) -> tuple[tuple[float, float], tuple[float, float]]:
@@ -172,29 +152,3 @@ def calculate_umap(
     cache_file.parent.mkdir(parents=True, exist_ok=True)
     embedded.to_parquet(cache_file, index=False)
     return embedded
-
-
-def load_umap(umap_root: Path, experiment: str, marker_group: str) -> pd.DataFrame:
-    """Load an experiment's pooled UMAP coordinate CSV.
-
-    Args:
-        umap_root: Root containing the ``UMAP_<marker_group>`` directories.
-        experiment: Experiment name used in the coordinate filename.
-        marker_group: Marker group directory and filename component.
-
-    Returns:
-        The coordinate table read from CSV.
-
-    Raises:
-        FileNotFoundError: If the expected coordinate file does not exist.
-    """
-    path = (
-        umap_root
-        / f"UMAP_{marker_group}"
-        / "coordinates"
-        / experiment
-        / f"{experiment}_{marker_group}_UMAP_coordinates_all_cells.csv"
-    )
-    if not path.is_file():
-        raise FileNotFoundError(path)
-    return pd.read_csv(path, low_memory=False)

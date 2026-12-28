@@ -46,7 +46,7 @@ uv run pytest <path/to/test_file.py> -v
 
 - Never run the whole suite unless explicitly asked; run the owning module's test directory instead.
 - After implementation changes, run the mapped tests immediately without waiting for a separate request.
-- Run each selected pytest command in a `gpt-6-luna` subagent.
+- Run each selected pytest command in a `gpt-6-luna` subagent with `reasoning_effort: low`.
 - Report every run in the main conversation:
   - **Passed:** command and test counts; mention warnings if present.
   - **Failed:** command and brief failure summary.

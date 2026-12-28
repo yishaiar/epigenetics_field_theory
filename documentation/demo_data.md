@@ -1,5 +1,14 @@
 # Lightweight CyTOF demo data
 
+## Experimental timeline
+
+Untreated samples represent time 0. In batches 2 and 3, treated samples were
+collected after two weeks and five chemotherapy treatments. In batch 4, treated
+samples were collected two weeks and two days after treatment began, before the
+mouse received a sixth chemotherapy treatment that day. The experimental
+scheme covers batches 2, 3, and 4; batch 4 includes six treatments, while
+batches 2 and 3 include five.
+
 The demo fixture samples 100 cells from each of the 17 raw sample files in
 `batch2`, `batch3`, and `batch4_extra_treatment`, for 1,700 cells total. It
 preserves the original columns and cell metadata and uses seed 42 by default.

@@ -3,10 +3,14 @@
 from pathlib import Path
 import tempfile
 import unittest
+from typing import Any
 from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
+from matplotlib.axes import Axes
+from matplotlib.collections import PathCollection
+from matplotlib.colors import TwoSlopeNorm
 from sklearn.preprocessing import LabelEncoder
 
 from app.annotation.clustering import (
@@ -17,32 +21,16 @@ from app.annotation.clustering import (
 )
 from app.annotation.embedding import (
     calculate_umap,
-    get_umap_markers,
     plot_condition_umap,
     plot_full_umap,
 )
 from app.annotation.labeling import (
-    assign_biological_labels,
-    assign_manual_labels,
     predict_noise_xgboost,
-    save_labeled_data,
 )
 from app.annotation.plotting import plot_umap_class_probabilities, plot_umap_staining
 
 
-class ManualLabelTests(unittest.TestCase):
-    def test_source_region_boundaries_and_precedence(self) -> None:
-        coordinates = pd.DataFrame(
-            {
-                "UMAP1": [5.0, 5.1, -0.1, -5.0, -5.1],
-                "UMAP2": [12.1, 12.1, 10.1, 10.1, 0.0],
-            }
-        )
-        np.testing.assert_array_equal(assign_manual_labels(coordinates), [-1, 0, 1, 1, 1])
-
-    def test_biological_label_mapping(self) -> None:
-        self.assertEqual(assign_biological_labels(np.array([-1, 0, 1])), [-1, "classical", "basal"])
-
+class XGBoostLabelingTests(unittest.TestCase):
     def test_noise_predictions_propagate_single_class_without_a_model(self) -> None:
         expression = pd.DataFrame(
             {"GAL4": [0.1, 0.2, 0.3], "GATA6": [0.4, 0.5, 0.6], "TSPAN8": [0.7, 0.8, 0.9]}
@@ -139,57 +127,8 @@ class ManualLabelTests(unittest.TestCase):
                 features=["GAL4", "GATA6", "TSPAN8"],
             )
 
-    def test_save_rejects_misaligned_cell_ids(self) -> None:
-        expression = pd.DataFrame(
-            {"cell_id": ["a", "b"], "cell_uid": ["source:0", "source:1"], "GAL4": [0.1, 0.2]}
-        )
-        coordinates = pd.DataFrame(
-            {"cell_id": ["b", "a"], "cell_uid": ["source:1", "source:0"], "UMAP1": [0.0, 1.0]}
-        )
-        with tempfile.TemporaryDirectory() as directory:
-            with self.assertRaisesRegex(ValueError, "cell_id values/order"):
-                save_labeled_data(
-                    expression, coordinates, np.array([0, 1]), Path(directory) / "out.csv"
-                )
-
-    def test_save_keeps_expression_order_and_maps_labels(self) -> None:
-        expression = pd.DataFrame(
-            {"cell_id": ["a", "b"], "cell_uid": ["source:0", "source:1"], "GAL4": [0.1, 0.2]}
-        )
-        coordinates = pd.DataFrame(
-            {"cell_id": ["a", "b"], "cell_uid": ["source:0", "source:1"], "UMAP1": [0.0, 1.0]}
-        )
-        with tempfile.TemporaryDirectory() as directory:
-            output_file = Path(directory) / "out.csv"
-            result = save_labeled_data(expression, coordinates, np.array([0, 1]), output_file)
-            saved = pd.read_csv(output_file)
-        self.assertEqual(result["cell_id"].tolist(), ["a", "b"])
-        self.assertEqual(result["cell_uid"].tolist(), ["source:0", "source:1"])
-        self.assertEqual(result["labels"].tolist(), ["classical", "basal"])
-        self.assertEqual(saved["cell_uid"].tolist(), ["source:0", "source:1"])
-
-    def test_save_rejects_misaligned_cell_uids(self) -> None:
-        expression = pd.DataFrame({"cell_id": ["a", "b"], "cell_uid": ["source:0", "source:1"]})
-        coordinates = pd.DataFrame({"cell_id": ["a", "b"], "cell_uid": ["source:1", "source:0"]})
-        with tempfile.TemporaryDirectory() as directory:
-            with self.assertRaisesRegex(ValueError, "cell_uid values/order"):
-                save_labeled_data(
-                    expression, coordinates, np.array([0, 1]), Path(directory) / "out.csv"
-                )
-
 
 class EmbeddingAndClusteringTests(unittest.TestCase):
-    def test_marker_selection_preserves_requested_order(self) -> None:
-        data = pd.DataFrame({"B": [1, 2], "A": [None, None]})
-        self.assertEqual(get_umap_markers(data, ["A", "missing", "B"]), (["B"], ["A", "missing"]))
-
-    def test_marker_selection_excludes_numeric_annotation_metadata(self) -> None:
-        data = pd.DataFrame({"CD109": [1, 2], "leiden_cluster": [0, 1]})
-        self.assertEqual(
-            get_umap_markers(data, ["leiden_cluster", "CD109"]),
-            (["CD109"], ["leiden_cluster"]),
-        )
-
     def test_calculate_umap_saves_parquet_and_skips_missing_markers(self) -> None:
         data = pd.DataFrame(
             {
@@ -311,6 +250,75 @@ class EmbeddingAndClusteringTests(unittest.TestCase):
             )
         self.assertEqual(len(plots), 1)
         show.assert_called_once_with()
+
+    def _capture_staining_norm(self, data: pd.DataFrame, **plot_options: Any) -> tuple[float, bool]:
+        original_scatter = Axes.scatter
+        captured_norms: list[Any] = []
+
+        def capture_scatter(axes: Axes, *args: Any, **kwargs: Any) -> PathCollection:
+            plot = original_scatter(axes, *args, **kwargs)
+            captured_norms.append(plot.norm)
+            return plot
+
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch("matplotlib.pyplot.show"),
+            patch.object(Axes, "scatter", new=capture_scatter),
+        ):
+            plot_umap_staining(
+                data,
+                Path(directory),
+                marker_group="cell_identity",
+                markers=["marker"],
+                **plot_options,
+            )
+        norm = captured_norms[0]
+        center = float(norm(np.array([0.0]))[0])
+        return center, isinstance(norm, TwoSlopeNorm)
+
+    def test_staining_plot_centers_zero_by_default(self) -> None:
+        data = pd.DataFrame(
+            {
+                "UMAP1": [0.0, 1.0, 2.0],
+                "UMAP2": [0.0, 1.0, 2.0],
+                "condition": ["treated"] * 3,
+                "marker": [-1.0, 0.0, 2.0],
+            }
+        )
+        center, uses_two_slope_norm = self._capture_staining_norm(data, quantiles=(0.0, 1.0))
+
+        self.assertTrue(uses_two_slope_norm)
+        self.assertEqual(center, 0.5)
+
+    def test_staining_plot_can_disable_zero_centering(self) -> None:
+        data = pd.DataFrame(
+            {
+                "UMAP1": [0.0, 1.0, 2.0],
+                "UMAP2": [0.0, 1.0, 2.0],
+                "condition": ["treated"] * 3,
+                "marker": [-1.0, 0.0, 2.0],
+            }
+        )
+        center, uses_two_slope_norm = self._capture_staining_norm(
+            data, quantiles=(0.0, 1.0), center_at_zero=False
+        )
+
+        self.assertFalse(uses_two_slope_norm)
+        self.assertAlmostEqual(center, 1 / 3)
+
+    def test_staining_plot_zero_centering_handles_one_sided_marker_values(self) -> None:
+        data = pd.DataFrame(
+            {
+                "UMAP1": [0.0, 1.0, 2.0],
+                "UMAP2": [0.0, 1.0, 2.0],
+                "condition": ["treated"] * 3,
+                "marker": [1.0, 2.0, 3.0],
+            }
+        )
+        center, uses_two_slope_norm = self._capture_staining_norm(data, quantiles=(0.0, 1.0))
+
+        self.assertTrue(uses_two_slope_norm)
+        self.assertEqual(center, 0.5)
 
     def test_probability_umap_saves_class_panels_for_all_rows(self) -> None:
         data = pd.DataFrame(

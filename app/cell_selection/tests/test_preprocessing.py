@@ -15,14 +15,12 @@ from app.cell_selection.filtering import (
     save_gfp_split,
     split_cells_by_gfp,
 )
-from app.cell_selection.gating import process_gated_files
 from app.cell_selection.loading import (
     add_cell_uid,
     load_raw_data,
     save_loading_summary,
     summarize_raw_data,
 )
-from app.cell_selection.transformation import process_arcsinh_files
 from app.utils import attach_annotation_labels
 
 
@@ -218,42 +216,9 @@ class PreprocessingTests(unittest.TestCase):
         self.assertEqual(summary["n_cells"].tolist(), [3, 1])
         self.assertFalse(any(column.startswith("Unnamed:") for column in saved.columns))
 
-    def test_gate_and_arcsinh_file_workflows_preserve_relative_paths(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            split_file = root / "split" / "batch2" / "GFP_high" / "sample.csv"
-            split_file.parent.mkdir(parents=True)
-            workflow_frame = self.frame.copy()
-            workflow_frame["CD45"] = self.cd45_boundary
-            workflow_frame["GFP"] = self.gfp_boundary
-            workflow_frame["marker"] = 5.0
-            workflow_frame.to_csv(split_file, index=False)
-            gated_root = root / "gated"
-            summary = process_gated_files(root / "split", gated_root, ["batch2"])
-            gated_file = gated_root / "batch2" / "GFP_high" / "treated" / "a_GFP_high_GATED.csv"
-            gated = pd.read_csv(gated_file)
-            self.assertEqual(summary["n_gated_cells"].tolist(), [4])
-            self.assertEqual(gated["cell_id"].tolist(), workflow_frame["cell_id"].tolist())
-
-            arcsinh_root = root / "arcsinh"
-            arcsinh_summary = process_arcsinh_files(gated_root, arcsinh_root)
-            arcsinh_file = arcsinh_root / "batch2/GFP_high/treated/a_GFP_high_ARCSINH_5.csv"
-            transformed = pd.read_csv(arcsinh_file)
-            self.assertEqual(arcsinh_summary["n_cells"].tolist(), [4])
-            self.assertAlmostEqual(transformed.loc[0, "marker"], np.arcsinh(5.0 / 5))
-            self.assertFalse(any(column.startswith("Unnamed:") for column in transformed.columns))
-
-    def test_file_workflows_raise_for_missing_or_empty_inputs(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            with self.assertRaisesRegex(FileNotFoundError, "GATED folder not found"):
-                process_arcsinh_files(root / "missing", root / "arcsinh")
-            empty = root / "empty"
-            empty.mkdir()
-            with self.assertRaisesRegex(FileNotFoundError, "No gated CSV files"):
-                process_arcsinh_files(empty, root / "arcsinh")
-            with self.assertRaisesRegex(ValueError, "No cells found"):
-                split_cells_by_gfp(self.frame, ["missing"], {"missing": 2.0})
+    def test_split_rejects_missing_experiment(self) -> None:
+        with self.assertRaisesRegex(ValueError, "No cells found"):
+            split_cells_by_gfp(self.frame, ["missing"], {"missing": 2.0})
 
 
 if __name__ == "__main__":

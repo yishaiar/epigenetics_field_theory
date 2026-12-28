@@ -27,6 +27,7 @@ dependencies = [
     "umap-learn>=0.5.6",
     "xgboost>=2.0.0",
     "matplotlib>=3.7.0",
+    "jupyter-collaboration", # Provides the server API used by Jupyter MCP cell tools.
     "seaborn>=0.13.0",
     "scikit-learn>=1.4.0",
     "pillow",
@@ -38,10 +39,6 @@ dependencies = [
     "minisom",
     "POT",
     "python-dotenv>=1.2.3",
-]
-
-[project.optional-dependencies]
-dev = [
     "pip",
     "pytest>=8.0",
     "pytest-cov",
@@ -54,9 +51,6 @@ dev = [
     "jupyterlab",
     "ipykernel",
 ]
-
-[dependency-groups]
-dev = ["pip", "ipykernel", "ipywidgets"]
 
 [tool.ruff]
 # Ruff 0.6+ natively formats and lints Jupyter notebooks. Keep notebooks enabled
