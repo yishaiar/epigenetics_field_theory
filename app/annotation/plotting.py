@@ -9,6 +9,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.colors import TwoSlopeNorm
 
 from app.config.config import METADATA_COLUMNS
 
@@ -22,6 +23,7 @@ def plot_umap_staining(
     point_size: int = 4,
     alpha: float = 0.85,
     quantiles: tuple[float, float] = (0.01, 0.99),
+    center_at_zero: bool = True,
     cmap: str = "seismic",
     condition_order: Sequence[str] = ("untreated", "treated", "parental"),
 ) -> list[dict[str, str]]:
@@ -36,6 +38,8 @@ def plot_umap_staining(
         point_size: Scatter point size.
         alpha: Scatter point opacity.
         quantiles: Lower and upper intensity limits used for color scaling.
+        center_at_zero: Center diverging color scaling at zero, making the
+            colormap midpoint white for the default ``seismic`` map.
         cmap: Matplotlib color map used for marker staining.
         condition_order: Preferred condition order before any remaining conditions.
 
@@ -80,6 +84,20 @@ def plot_umap_staining(
     for marker in present:
         values = marker_values[marker]
         low, high = values.quantile(quantiles).tolist()
+        norm: TwoSlopeNorm | None = None
+        vmin: float | None = low
+        vmax: float | None = high
+        if center_at_zero:
+            if low < 0 < high:
+                center_low, center_high = low, high
+            else:
+                bound = max(abs(low), abs(high))
+                if bound == 0:
+                    bound = 1.0
+                center_low, center_high = -bound, bound
+            norm = TwoSlopeNorm(vcenter=0.0, vmin=center_low, vmax=center_high)
+            vmin = None
+            vmax = None
         fig, axes = plt.subplots(
             len(conditions),
             1,
@@ -96,8 +114,9 @@ def plot_umap_staining(
                 c=values.loc[condition_mask],
                 s=point_size,
                 cmap=cmap,
-                vmin=low,
-                vmax=high,
+                norm=norm,
+                vmin=vmin,
+                vmax=vmax,
                 alpha=alpha,
                 linewidths=0,
                 rasterized=True,

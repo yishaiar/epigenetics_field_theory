@@ -12,8 +12,8 @@ base_dir = Path(__file__).resolve().parents[1]
 # project_dir = base_dir.parent
 # Project root used to resolve raw data and results.
 project_dir = Path("/Users/yishai/Desktop/epigenetics_field_theory")
-# Data input root
-full_data_dir = project_dir / "data"
+# Data input root, stored with the experiment files in Dropbox.
+full_data_dir = Path("/Users/yishai/Library/CloudStorage/Dropbox/Field theory/mice_data")
 # Synthetic/demo input root selected when DEMO_MODE is true.
 demo_data_dir = project_dir / "demo_data"
 # Root for experiment outputs.
@@ -37,14 +37,8 @@ os.environ["MPLCONFIGDIR"] = str(mplconfig_dir)
 
 # Selects demo input and output roots when true.
 DEMO_MODE = os.getenv("DEMO_MODE", "false").strip().lower() in {"1", "true", "yes"}
-# Notebook 2 reads this switch to bypass batch correction when true.
-SKIP_BATCH_CORRECTION = os.getenv("skip_batch_correction", "True").strip().lower() in {
-    "1",
-    "true",
-    "yes",
-}
-# Notebook 2 balances GFP-high samples after z-scoring when true.
-SUBSAMPLE = os.getenv("subsample", "false").strip().lower() in {"1", "true", "yes"}
+# Notebook 2 skips batch correction in the current workflow.
+SKIP_BATCH_CORRECTION = True
 # Active data root selected using DEMO_MODE.
 DATA_DIR = demo_data_dir if DEMO_MODE else full_data_dir
 
@@ -70,7 +64,6 @@ __all__ = [
     "OUTPUT_ROOT",
     "RUN_DATE",
     "SKIP_BATCH_CORRECTION",
-    "SUBSAMPLE",
     "SOURCE_REFERENCE",
     "base_dir",
     "DATA_DIR",

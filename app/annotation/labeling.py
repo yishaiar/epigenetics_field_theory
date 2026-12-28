@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from typing import List
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -11,22 +10,12 @@ from xgboost import XGBClassifier
 from sklearn.preprocessing import LabelEncoder
 
 
-from app.config.config import METADATA_COLUMNS
 from app.utils.xgboost import fit_xgboost_classifier, predict_xgboost_classifier
-
-
-def assign_manual_labels(data: pd.DataFrame) -> np.ndarray:
-    """Assign classical, basal, or unassigned labels from UMAP regions."""
-    labels = np.full(len(data), -1, dtype=int)
-    labels[(data["UMAP1"].to_numpy() > 5) & (data["UMAP2"].to_numpy() > 12)] = 0
-    labels[(data["UMAP1"].to_numpy() < 0) & (data["UMAP2"].to_numpy() > 10)] = 1
-    labels[data["UMAP1"].to_numpy() < -5] = 1
-    return labels
 
 
 def predict_noise_xgboost(
     data: pd.DataFrame,
-    labels: pd.Series[str],
+    labels: pd.Series,
     features: List[str],
     n_estimators: int = 100,
     max_depth: int = 3,
@@ -80,67 +69,3 @@ def predict_noise_xgboost(
 
     predicted_labels, probabilities = predict_xgboost_classifier(model, data, features, encoder)
     return predicted_labels, probabilities, model, encoder
-
-
-def assign_biological_labels(labels: np.ndarray) -> list[str | int]:
-    """Map numeric classifier labels to biological names.
-
-    Args:
-        labels: Numeric labels where 0 is classical, 1 is basal, and -1 is
-            unassigned.
-
-    Returns:
-        Labels mapped to ``classical``, ``basal``, or integer -1.
-    """
-    names: dict[int, str | int] = {0: "classical", 1: "basal", -1: -1}
-    return [names[int(label)] for label in labels]
-
-
-def save_labeled_data(
-    expression: pd.DataFrame, coordinates: pd.DataFrame, labels: np.ndarray, output_file: Path
-) -> pd.DataFrame:
-    """Attach labels to expression rows after checking cell identity and order.
-
-    Args:
-        expression: Expression table containing unique ``cell_uid`` values.
-        coordinates: Coordinate table with matching cell identifiers and order.
-        labels: Numeric labels aligned with both input tables.
-        output_file: Destination CSV path.
-
-    Returns:
-        A copy of ``expression`` with biological labels added.
-
-    Raises:
-        ValueError: If identifiers, row order, or label count do not align.
-    """
-    if len(expression) != len(coordinates):
-        raise ValueError("Expression and coordinate tables have different row counts")
-    if "cell_uid" not in expression or "cell_uid" not in coordinates:
-        raise ValueError("Both tables must contain cell_uid")
-    if "cell_id" in expression and "cell_id" in coordinates:
-        if (
-            not expression["cell_id"]
-            .reset_index(drop=True)
-            .equals(coordinates["cell_id"].reset_index(drop=True))
-        ):
-            raise ValueError("Expression and UMAP cell_id values/order do not match")
-    if (
-        bool(expression["cell_uid"].isna().any())
-        or bool(coordinates["cell_uid"].isna().any())
-        or not expression["cell_uid"].is_unique
-        or not coordinates["cell_uid"].is_unique
-    ):
-        raise ValueError("Expression and UMAP cell_uid values must be non-null and unique")
-    if (
-        not expression["cell_uid"]
-        .reset_index(drop=True)
-        .equals(coordinates["cell_uid"].reset_index(drop=True))
-    ):
-        raise ValueError("Expression and UMAP cell_uid values/order do not match")
-    if len(labels) != len(expression):
-        raise ValueError("Label count must match expression row count")
-    result = expression.copy()
-    result["labels"] = assign_biological_labels(labels)
-    output_file.parent.mkdir(parents=True, exist_ok=True)
-    result.to_csv(output_file, index=False)
-    return result

@@ -19,6 +19,14 @@ Do not invoke this skill because a repository contains a notebook or because a
 code change may affect a notebook. It requires an explicit user request for
 notebook work or an explicitly approved notebook plan.
 
+## Keep edits focused
+
+1. Treat stated requirements and corrections as acceptance criteria.
+2. Before editing, inspect the target cells and the cells that define their inputs.
+3. If Jupyter MCP fails, repair its connection or kernel, then retry the cell through MCP.
+4. Make the smallest change that meets the requirements.
+5. Run the changed cell and inspect its output.
+
 ## Create or update
 
 1. Read the notebook's imported public APIs and local repository instructions.

@@ -19,6 +19,11 @@ description: |
    - Schema validation — Pydantic request, configuration, or result model validation
 3. **Check existing tests** — follow the patterns already used in that test module
 
+## Choose the Model
+
+- Delegate routine unit test writing to a `gpt-6-luna` subagent with `reasoning_effort: low`.
+- Give the subagent explicit inputs and expected outputs, and a nearby reference test.
+
 ## Test Structure (per test)
 
 1. **Arrange** — set up inputs, mocks, and initial state

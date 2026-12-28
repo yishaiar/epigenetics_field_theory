@@ -58,6 +58,7 @@ The project is platform-neutral and supports macOS, Linux, and Windows. Do not a
 - **Do not use `typing.cast()`**. Write code so types can be inferred or use explicit annotations where needed.
 - **Ruff must pass**. Run `uv run ruff check .` before any PR. Ruff is the primary linter.
 - **AnnData contracts are explicit**. Preserve sparse data and axis alignment. Store provenance and method parameters in `adata.uns`, intermediate data in named layers, and embeddings or graphs in standard AnnData slots.
+- **Notebook inline functions**. Functions in notebook code cells must meet the same applicable code standards as functions in `app/`.
 
 ### Engineering principles
 
