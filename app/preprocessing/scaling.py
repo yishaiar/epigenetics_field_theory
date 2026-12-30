@@ -30,8 +30,8 @@ def hierarchical_zscore(
     data: pd.DataFrame,
     *,
     group_columns: tuple[str, str] = ("condition", "labels"),
-    group_1_values: Sequence[object] = ("untreated", "treated"),
-    group_2_values: Sequence[object] = ("basal", "classical"),
+    # group_1_values: Sequence[object] = ("untreated", "treated"),
+    # group_2_values: Sequence[object] = ("basal", "classical"),
     hierarchy_columns: tuple[str, str] = ("experiment", "sample_name"),
     use_labels: bool = False,
     skip_columns: list[str] = METADATA_COLUMNS,
@@ -49,8 +49,12 @@ def hierarchical_zscore(
     Group columns, their values, and hierarchy columns have defaults for the
     current workflow. The seed is read from ``RANDOM_STATE`` in the project .env.
     """
+    group_1_values = data[group_columns[0]].unique().tolist()  # condition
+    group_2_values: list[object] = []
+    if use_labels:
+        group_2_values = data[group_columns[1]].unique().tolist()  # label
     selected_group_columns = list(group_columns if use_labels else group_columns[:1])
-    group_values = [group_1_values, group_2_values] if use_labels else [group_1_values]
+    group_values = [group_1_values] if not use_labels else [group_1_values, group_2_values]
     group_combinations = list(product(*group_values))
     parent_columns = selected_group_columns[:-1] if use_labels else selected_group_columns
     parent_values_list = group_values[:-1] if use_labels else group_values
@@ -175,3 +179,98 @@ def hierarchical_zscore(
         ],
     ]
     return scaled_data, scaler, reference_indices, dropped_indices, summary
+
+
+def sample_balanced_zscore(
+    data: pd.DataFrame,
+    *,
+    sample_column: str = "Sample",
+    label_column: str = "labels",
+    use_labels: bool = False,
+    skip_columns: list[str] = METADATA_COLUMNS,
+    reference_size_per_sample: int = 10_000,
+    random_state: int = 42,
+) -> tuple[pd.DataFrame, StandardScaler, pd.DataFrame]:
+    """Fit one global scaler using equally subsampled reference cells.
+    Samples represent different treatment states, so each sample contributes
+    equally to the reference set.
+
+    """
+
+    group_columns = [sample_column, label_column] if use_labels else [sample_column]
+
+    feature_columns = [
+        column
+        for column in data.columns
+        if column not in skip_columns and column not in (sample_column, label_column)
+    ]
+
+    if data[sample_column].isna().any():
+        raise ValueError(f"Missing values in {sample_column}.")
+
+    # Count total cells per sample
+    summary = (
+        data.groupby(group_columns, observed=True, dropna=False).size().rename("n").reset_index()
+    )
+
+    # Drop unlabeled cells when requested.
+    if use_labels:
+        data = data.dropna(subset=[label_column])
+
+    # Determine equal reference size.
+    n_labels = data[label_column].nunique() if use_labels else 1
+
+    if use_labels:
+        labels_per_sample = data.groupby(sample_column, observed=True)[label_column].nunique()
+
+        if (labels_per_sample != n_labels).any():
+            raise ValueError("All samples must contain the same labels.")
+
+    grouped = data.groupby(group_columns, observed=True)
+    reference_size = int(
+        min(
+            reference_size_per_sample // n_labels,
+            grouped.size().min(),
+        )
+    )
+
+    if reference_size < 100:
+        raise ValueError("Insufficient cells for balanced subsampling (less than 100 cells).")
+
+    # Randomly subsample equal numbers of cells without replacement.
+    reference_data = grouped.sample(
+        n=reference_size,
+        replace=False,
+        random_state=random_state,
+    )
+    # for testeing:
+    # for s in reference_data['Sample'].unique():
+    #     DDF = reference_data.loc[reference_data['Sample']==s]
+    #     print(len(DDF))
+    #     if use_labels:
+    #         for l in reference_data['labels'].unique():
+    #             DDF1 = DDF.loc[DDF['labels']==l]
+    #             print(len(DDF1))
+    #     print('-'*10)
+
+    # Fit on subsampled cells and transform all retained cells.
+    scaler = StandardScaler().fit(reference_data[feature_columns])
+
+    scaled_data = data.copy()
+    scaled_data[feature_columns] = scaler.transform(data[feature_columns])
+
+    # Count actual subsampled cells from reference subset
+    reference_summary = (
+        reference_data.groupby(group_columns, observed=True)
+        .size()
+        .rename("n_subsample")
+        .reset_index()
+    )
+
+    summary = summary.merge(reference_summary, on=group_columns, how="left")
+    summary["n_subsample"] = summary["n_subsample"].fillna(0).astype(int)
+    summary["contribution"] = summary["n_subsample"] / len(reference_data)
+    if use_labels:
+        summary[label_column] = summary[label_column].astype("string").fillna("no label (dropped)")
+
+    return scaled_data, scaler, summary

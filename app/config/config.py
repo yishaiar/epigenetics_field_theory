@@ -3,114 +3,89 @@
 # Exclude metadata from marker operations; measured marker columns are not listed here.
 # fmt: off
 METADATA_COLUMNS = [
-    "experiment",  # Experiment or batch used to group and compare cells.
-    "sample_name",  # Sample or mouse identifier used for per-mouse analyses.
-    "condition",  # Treatment condition, such as treated or untreated.
-    "labels",  # Biological subtype annotation used in downstream comparisons.
-    "cell_uid",  # Stable cell identifier used to join annotations to cells.
-    # "leiden_cluster",  # Leiden cluster assignment exported with annotations.
+    'cell_id', #	Persistent per-cell join key. Preserve it in derived files.
+    'Sample', #	Exact sample identifier from the table above.
+    'Group', #	Untreated, treated or washout category.
 
-    "path",  # Full input CSV path used to trace each cell to its source file.
-    "raw_row_id",  # Original source-row index used to construct cell_uid.
+    'Timepoint_h', #	Time point annotation. Read alongside treatment and washout columns.
+    'GEM_exposure_h', #	Cumulative gemcitabine exposure. This stays at 96 h during washout.
+    'Washout_h', #	Time since gemcitabine removal.
+    'Total_elapsed_h', #	Elapsed time from the initial baseline.
+    'GEM_present', #	Whether gemcitabine was present at collection.
+
+
+    'Batch', # Ingestion batch metadata; repeated exports are not biological replicates.
+    'Experiment', #	Experiment identifier supplied at ingestion.
+    'Source_file', #	Input file provenance.
 ]
-# fmt: on
 
-# Experiment folders processed by the staged notebooks.
-EXPERIMENTS = ["batch2", "batch3", "batch4_extra_treatment"]
+
 
 # Marker controls used to calculate each sample's normalization factor.
-CONTROL_MARKERS = ["H3.3", "H4"]
+CONTROL_MARKERS = ["H3.3", "H3","H2A",]
 
-# Marker columns passed to the SOM-OT batch-correction model, in model input order.
-BATCH_CORRECTION_COLUMNS = [
-    "CD109",
-    "CD24",
-    "CD44",
-    "CD45",
-    "CXCR4",
-    "E-cadherin",
-    "EZH2",
-    "EpCAM",
-    "GAL4",
-    "GATA6",
-    "GFP",
-    "H2AK119ub",
-    "H3",
-    "H3.3",
-    "H3K27ac",
-    "H3K27me3",
-    "H3K36me2",
-    "H3K36me3",
-    "H3K4me1",
-    "H3K4me2",
-    "H3K4me3",
-    "H3K9ac",
-    "H3K9me2",
-    "H3K9me3",
-    "H4",
-    "H4K16ac",
-    "H4K20me3",
-    "KI67",
-    "KRT17",
-    "KRT5",
-    "MBD",
-    "MHC-II",
-    "Pan-KRT",
-    "S100A4",
-    "TSPAN8",
-    "Vimentin",
-    "pH2A.X",
-    "pRb",
-]
 
-# CD45 ArcSinh cutoffs used to select cells in each experiment.
-CD45_CUTOFFS_ASINH = {
-    "batch2": 2.0,
-    "batch3": 2.0,
-    "batch4_extra_treatment": 2.0,
-}
 
-# GFP ArcSinh cutoffs used to split cells in each experiment.
-GFP_CUTOFFS_ASINH = {"batch2": 2.0, "batch3": 4.0, "batch4_extra_treatment": 3.0}
+# # CD45 ArcSinh cutoffs used to select cells in each experiment.
+# CD45_CUTOFFS_ASINH = {
+#     "batch2": TBD,
+
+# }
+
+# # GFP ArcSinh cutoffs used to split cells in each experiment.
+# GFP_CUTOFFS_ASINH = {"batch2": TBD,}
 
 # Features used to fit Notebook 3's cell identity UMAP.
 CELL_IDENTITY_MARKERS = [
-    "CD109",
-    "CD133",
+    # "CD109",
+    # "CD133",
     "CD24",
     "CD44",
-    "CXCR4",
+    # "CXCR4",
     "E-cadherin",
-    "EpCAM",
+    "EPCAM",
     "GAL4",
     "GATA6",
-    "KI67",
+    "Ki67",
     "KRT17",
     "KRT5",
     "MHC-II",
-    "S100A4",
-    "SLC44A4",
+    # "S100A4",
+    # "SLC44A4",
     "TSPAN8",
     "Vimentin",
-    "pRb",
+    "phospho-rb",
+    "SOX4",
+    "Pan-KRT",
 ]
-EXCLUDED_FROM_UMAP = ["GFP", "Pan-KRT", "CD45"]
+# EXCLUDED_FROM_UMAP = ["GFP",  "CD45"]
+EXCLUDED_FROM_UMAP = []
 
 # Markers used for Notebook 3 heatmaps and Notebook 4 basal/classical comparisons.
+# krt5+, krt17+, cd44+ - basal
+# gal4+, tspan+ , gata6+ - classic
+
 BASAL_CLASSICAL_SEPARATING_MARKERS = [
+
+    "KRT17",
+    "KRT5",
+    "CD44",
+
     "TSPAN8",
     "GATA6",
     "GAL4",
-    "KRT5",
-    "KRT17",
-    "CD44",
-    "CD109",
-    "Vimentin",
-    "EpCAM",
-    "CD24",
-    "E-cadherin",
-    "KI67",
-    "pRb",
+
+
+
+    # "Vimentin",
+    # "EPCAM",
+    # "CD24",
+    # "E-cadherin",
+    # "Ki67",
+    # "phospho-rb",
+
+    # "CD109",
+
 ]
 
 
@@ -123,7 +98,7 @@ CORE_HISTONES = [
 
 EPIGENETIC_MARKERS = [
     # histone modifications
-    "H2AK119ub",
+    "H2AK119Ub",
     "H2BK5ac",
     "H3K27ac",
     "H3K27me2",
@@ -139,14 +114,17 @@ EPIGENETIC_MARKERS = [
     "H3S28p",
     "H4K16ac",
     "H4K20me3",
-    "pH2A.X",
+    "pH2AX",
     # chromatin / epigenetic modifiers
     "EZH2",
-    "MBD",
-    "ACSS2",
+    "Anti-biotin (MBD)",
+    # "ACSS2",
+    "H3K18ac",
+    "H4K20me1"
 ]
 
 
 OTHER_MARKERS = [
     "DNA",
+    "p-ERK"
 ]

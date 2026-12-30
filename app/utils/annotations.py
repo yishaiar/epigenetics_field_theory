@@ -3,18 +3,18 @@
 import pandas as pd
 
 
-def attach_annotation_labels(df: pd.DataFrame, annotation_file: str) -> pd.DataFrame:
+def attach_annotation_labels(
+    df: pd.DataFrame, annotation_file: str, id_col="cell_uid"
+) -> pd.DataFrame:
 
     annotation_map = pd.read_csv(annotation_file, low_memory=False)
 
     # Drop existing label columns in df to avoid labels_x / labels_y collisions
-    cols_to_remove = set(
-        annotation_map.columns.drop("cell_uid").tolist() + ["labels", "leiden_labels"]
-    )
+    cols_to_remove = set(annotation_map.columns.drop(id_col).tolist() + ["labels", "leiden_labels"])
     df_clean = df.drop(columns=cols_to_remove, errors="ignore")
 
     n_expected = min(len(annotation_map), len(df))
-    merged_df = df_clean.merge(annotation_map, on="cell_uid", how="left", indicator=True)
+    merged_df = df_clean.merge(annotation_map, on=id_col, how="left", indicator=True)
     n_added = (merged_df["_merge"] == "both").sum()
     merged_df = merged_df.drop(columns=["_merge"])
 

@@ -59,26 +59,64 @@ def plot_full_umap(data: pd.DataFrame, out_file: Path) -> None:
     plt.close(fig)
 
 
+# def plot_condition_umap(
+#     data: pd.DataFrame,
+#     out_file: Path,
+# ) -> None:
+#     """Save and display one UMAP panel for each condition in the data.
+
+#     Args:
+#         data: Table containing coordinates and a ``condition`` column.
+#         out_file: Destination image path.
+#     """
+#     xlim, ylim = get_axis_limits(data["UMAP1"].to_numpy(), data["UMAP2"].to_numpy())
+#     present = data["condition"].dropna().unique().tolist()
+#     if not present:
+#         raise ValueError("No conditions found for UMAP plot")
+#     fig, axes = plt.subplots(
+#         len(present), 1, figsize=(8, 6 * len(present)), sharex=True, sharey=True
+#     )
+#     axes = [axes] if len(present) == 1 else axes
+#     for ax, condition in zip(axes, present):
+#         subset = data[data["condition"] == condition]
+#         ax.scatter(subset["UMAP1"], subset["UMAP2"], s=4, c="black", alpha=0.75, linewidths=0)
+#         ax.set(title=condition, xlabel="UMAP1", ylabel="UMAP2", xlim=xlim, ylim=ylim)
+#         ax.spines["top"].set_visible(False)
+#         ax.spines["right"].set_visible(False)
+#     fig.suptitle("UMAP by condition", fontsize=15, y=1.01)
+#     plt.tight_layout()
+#     out_file.parent.mkdir(parents=True, exist_ok=True)
+#     fig.savefig(out_file, dpi=300, bbox_inches="tight")
+#     plt.show()
+#     plt.close(fig)
+
+
 def plot_condition_umap(
     data: pd.DataFrame,
     out_file: Path,
+    condition_col: str = "condition",
 ) -> None:
     """Save and display one UMAP panel for each condition in the data.
 
     Args:
-        data: Table containing coordinates and a ``condition`` column.
+        data: Table containing coordinates and a condition column.
         out_file: Destination image path.
+        condition_col: Column name defining the conditions.
     """
     xlim, ylim = get_axis_limits(data["UMAP1"].to_numpy(), data["UMAP2"].to_numpy())
-    present = data["condition"].dropna().unique().tolist()
-    if not present:
+    conditions_present = data[condition_col].dropna().unique().tolist()
+    if not conditions_present:
         raise ValueError("No conditions found for UMAP plot")
     fig, axes = plt.subplots(
-        len(present), 1, figsize=(8, 6 * len(present)), sharex=True, sharey=True
+        len(conditions_present),
+        1,
+        figsize=(8, 6 * len(conditions_present)),
+        sharex=True,
+        sharey=True,
     )
-    axes = [axes] if len(present) == 1 else axes
-    for ax, condition in zip(axes, present):
-        subset = data[data["condition"] == condition]
+    axes = [axes] if len(conditions_present) == 1 else axes
+    for ax, condition in zip(axes, conditions_present):
+        subset = data[data[condition_col] == condition]
         ax.scatter(subset["UMAP1"], subset["UMAP2"], s=4, c="black", alpha=0.75, linewidths=0)
         ax.set(title=condition, xlabel="UMAP1", ylabel="UMAP2", xlim=xlim, ylim=ylim)
         ax.spines["top"].set_visible(False)
@@ -95,6 +133,7 @@ def calculate_umap(
     data: pd.DataFrame,
     markers: list[str],
     cache_file: Path,
+    UMAP_FILE: Path,
     n_neighbors: int = 15,
     min_dist: float = 0.001,
     random_state: int = 42,
@@ -127,28 +166,35 @@ def calculate_umap(
             .equals(cached["cell_id"].reset_index(drop=True))
         ):
             raise ValueError("Cached UMAP cell_id values/order do not match the input data")
-        return cached
+        embedded = cached
+    else:
+        marker_cols = [
+            marker
+            for marker in markers
+            if marker in data.columns
+            and marker not in METADATA_COLUMNS
+            and pd.Series(pd.to_numeric(pd.Series(data[marker]), errors="coerce"), dtype=float)
+            .notna()
+            .any()
+        ]
+        if not marker_cols:
+            raise ValueError("No usable UMAP markers found in the input data")
+        matrix = data[marker_cols].apply(pd.to_numeric, errors="coerce")
+        if matrix.isna().to_numpy().any():
+            bad_columns = matrix.columns[matrix.isna().any(axis=0)].tolist()
+            raise ValueError(f"NaN values found in UMAP markers: {bad_columns}")
+        model = umap.UMAP(
+            n_neighbors=n_neighbors,
+            min_dist=min_dist,
+            metric="euclidean",
+            random_state=random_state,
+        )
+        embedding = np.asarray(model.fit_transform(matrix.to_numpy(dtype=float)), dtype=float)
+        embedded = data.assign(UMAP1=embedding[:, 0], UMAP2=embedding[:, 1])
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        embedded.to_parquet(cache_file, index=False)
 
-    marker_cols = [
-        marker
-        for marker in markers
-        if marker in data.columns
-        and marker not in METADATA_COLUMNS
-        and pd.Series(pd.to_numeric(pd.Series(data[marker]), errors="coerce"), dtype=float)
-        .notna()
-        .any()
-    ]
-    if not marker_cols:
-        raise ValueError("No usable UMAP markers found in the input data")
-    matrix = data[marker_cols].apply(pd.to_numeric, errors="coerce")
-    if matrix.isna().to_numpy().any():
-        bad_columns = matrix.columns[matrix.isna().any(axis=0)].tolist()
-        raise ValueError(f"NaN values found in UMAP markers: {bad_columns}")
-    model = umap.UMAP(
-        n_neighbors=n_neighbors, min_dist=min_dist, metric="euclidean", random_state=random_state
-    )
-    embedding = np.asarray(model.fit_transform(matrix.to_numpy(dtype=float)), dtype=float)
-    embedded = data.assign(UMAP1=embedding[:, 0], UMAP2=embedding[:, 1])
-    cache_file.parent.mkdir(parents=True, exist_ok=True)
-    embedded.to_parquet(cache_file, index=False)
+    # save to exoeriment directory as well
+    UMAP_FILE.parent.mkdir(parents=True, exist_ok=True)
+    embedded.to_parquet(UMAP_FILE, index=False)
     return embedded

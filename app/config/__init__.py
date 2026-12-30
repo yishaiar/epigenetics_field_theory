@@ -13,12 +13,17 @@ base_dir = Path(__file__).resolve().parents[1]
 # Project root used to resolve raw data and results.
 project_dir = Path("/Users/yishai/Desktop/epigenetics_field_theory")
 # Data input root, stored with the experiment files in Dropbox.
-full_data_dir = Path("/Users/yishai/Library/CloudStorage/Dropbox/Field theory/mice_data")
+# old data
+# full_data_dir = Path("/Users/yishai/Library/CloudStorage/Dropbox/Field theory/mice_data")
+# new data
+full_data_dir = Path("/Users/yishai/Library/CloudStorage/Dropbox/Field theory/in_vitro_data")
+
+# Root for experiment outputs.
+results_dir = project_dir / "results_in_vitro"
+
+
 # Synthetic/demo input root selected when DEMO_MODE is true.
 demo_data_dir = project_dir / "demo_data"
-# Root for experiment outputs.
-results_dir = project_dir / "results"
-
 
 # Environment file loaded before app.config.config reads workflow switches.
 env_dir = Path(__file__).with_name(".env")

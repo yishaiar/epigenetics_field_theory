@@ -15,6 +15,7 @@ import pandas as pd
 import seaborn as sns
 from scipy.sparse import triu
 from sklearn.neighbors import kneighbors_graph
+from matplotlib.colors import ListedColormap
 
 
 def calc_leiden(
@@ -84,8 +85,15 @@ def plot_clusters(
     values = np.asarray(labels)
     if len(values) != len(data):
         raise ValueError("Cluster label count must match the coordinate rows")
-    clusters = np.unique(values[values != -1])
-    cmap = plt.get_cmap("tab20", max(len(clusters), 1))
+    # clusters = np.unique(values[values != -1])
+    # cmap = plt.get_cmap("tab20", max(len(clusters), 1))
+
+    values = values.astype(str)
+    clusters = np.unique(values[values != "-1"])
+    cmap = {
+        "classic": "#E60000",
+        "basal": "#0066CC",
+    }
     fig, ax = plt.subplots(figsize=figsize)
     _draw_cluster_points(ax, data, values, clusters, cmap, point_size)
     ax.set(title=title, xlabel="UMAP1", ylabel="UMAP2", aspect="equal")
@@ -120,13 +128,15 @@ def _draw_cluster_points(
             data.loc[mask, "UMAP1"],
             data.loc[mask, "UMAP2"],
             s=point_size,
-            color=cmap(index),
+            # color=cmap(index),
+            color=cmap[cluster],
             alpha=0.8,
             linewidths=0,
             rasterized=True,
             label=f"Cluster {cluster} ({mask.sum():,})",
         )
-    noise = values == -1
+    # noise = values == -1
+    noise = values == "-1"
     if noise.any():
         ax.scatter(
             data.loc[noise, "UMAP1"],
@@ -313,43 +323,76 @@ def plot_cluster_heatmap(
     return grid, means
 
 
+# def _calculate_cluster_means(
+#     data: pd.DataFrame, labels: np.ndarray, features: list[str]
+# ) -> pd.DataFrame:
+#     """Calculate numeric feature means for each positionally aligned cluster.
+
+#     Args:
+#         data: Cell table containing candidate feature columns.
+#         labels: Cluster label aligned with each row of ``data``.
+#         features: Candidate feature names to summarize.
+
+#     Returns:
+#         A table of per-cluster feature means, with display names as its index.
+
+#     Raises:
+#         ValueError: If labels are misaligned or no complete numeric features
+#             remain.
+#     """
+#     if len(labels) != len(data):
+#         raise ValueError(f"Labels length ({len(labels)}) != DataFrame length ({len(data)})")
+#     available = [feature for feature in features if feature in data.columns]
+#     if not available:
+#         raise ValueError("No requested features found in DataFrame")
+#     expression = data[available].apply(pd.to_numeric, errors="coerce").copy()
+#     expression["_cluster"] = np.asarray(labels)
+#     means = pd.DataFrame(expression.groupby("_cluster", sort=True).mean())
+#     if means.empty:
+#         raise ValueError("No valid cluster data available")
+#     means.index = ["Noise (-1)" if label == -1 else f"Cluster {label}" for label in means.index]
+#     missing_values = means.isna().to_numpy()
+#     columns_to_keep = [
+#         str(column)
+#         for column, all_missing in zip(means.columns, missing_values.all(axis=0), strict=True)
+#         if not all_missing
+#     ]
+#     means = pd.DataFrame(means.loc[:, columns_to_keep])
+#     if means.shape[1] == 0 or means.isna().to_numpy().any():
+#         raise ValueError("Cluster means contain no usable numeric features")
+#     return means
+
+
 def _calculate_cluster_means(
     data: pd.DataFrame, labels: np.ndarray, features: list[str]
 ) -> pd.DataFrame:
-    """Calculate numeric feature means for each positionally aligned cluster.
+    """Calculate feature means for each sample and cluster combination."""
 
-    Args:
-        data: Cell table containing candidate feature columns.
-        labels: Cluster label aligned with each row of ``data``.
-        features: Candidate feature names to summarize.
-
-    Returns:
-        A table of per-cluster feature means, with display names as its index.
-
-    Raises:
-        ValueError: If labels are misaligned or no complete numeric features
-            remain.
-    """
     if len(labels) != len(data):
         raise ValueError(f"Labels length ({len(labels)}) != DataFrame length ({len(data)})")
+
     available = [feature for feature in features if feature in data.columns]
     if not available:
         raise ValueError("No requested features found in DataFrame")
+
     expression = data[available].apply(pd.to_numeric, errors="coerce").copy()
     expression["_cluster"] = np.asarray(labels)
-    means = pd.DataFrame(expression.groupby("_cluster", sort=True).mean())
+    expression["Sample"] = data["Sample"]
+
+    # Calculate means for each timepoint and subtype.
+    means = expression.groupby(["Sample", "_cluster"], sort=True, observed=True).mean()
+
     if means.empty:
         raise ValueError("No valid cluster data available")
-    means.index = ["Noise (-1)" if label == -1 else f"Cluster {label}" for label in means.index]
-    missing_values = means.isna().to_numpy()
-    columns_to_keep = [
-        str(column)
-        for column, all_missing in zip(means.columns, missing_values.all(axis=0), strict=True)
-        if not all_missing
-    ]
-    means = pd.DataFrame(means.loc[:, columns_to_keep])
+
+    # Format heatmap column names.
+    means.index = [f"{label}-{sample}" for sample, label in means.index]
+
+    means = means.dropna(axis=1, how="all")
+
     if means.shape[1] == 0 or means.isna().to_numpy().any():
         raise ValueError("Cluster means contain no usable numeric features")
+
     return means
 
 
@@ -394,7 +437,8 @@ def _make_heatmap(
         linecolor="black",
         cbar_kws={"label": "Mean feature expression"},
     )
-    grid.ax_heatmap.set_xlabel("Clusters")
+    # grid.ax_heatmap.set_xlabel("Clusters")
+    grid.ax_heatmap.set_xlabel("Subtype - Timepoint")
     grid.ax_heatmap.set_ylabel("Features")
     grid.ax_heatmap.set_xticklabels(grid.ax_heatmap.get_xticklabels(), rotation=90)
     grid.ax_heatmap.set_yticklabels(grid.ax_heatmap.get_yticklabels(), rotation=0)
