@@ -19,6 +19,19 @@ that a notebook ran successfully.
   only that notebook unless broader coverage is requested.
 - Determine the intended checkout, virtual environment, server URL, kernel,
   and exact worktree path.
+  Confirm that the kernel executable and imported local package resolve to
+  that checkout. Do not treat an isolated MCP kernel as the intended project
+  kernel unless its executable and imports prove that it is.
+
+### Check server access and provenance before execution
+
+Before execution, confirm the Jupyter server can open and read the target
+notebook through MCP. If notebook open/read returns 404 for
+`/api/collaboration/session/...`, check that `jupyter-collaboration` is
+installed and enabled on that server, then restart the backend if authorized
+and retry the MCP read. If MCP warns about collaboration-version compatibility,
+execute the provenance cell and read it back through MCP; confirm its fresh
+execution count persisted before starting the full run.
 
 ### Check the in-memory notebook
 

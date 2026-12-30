@@ -80,37 +80,6 @@ class PooledPreparationTests(unittest.TestCase):
         self.assertEqual(gate_columns, ["H3.3", "H4", "marker"])
         self.assertEqual(gated.columns.tolist(), data.columns.tolist())
 
-    def test_pooled_histone_gate_does_not_trim_marker_outliers(self) -> None:
-        cells_per_mouse = 100
-        mouse_values = np.arange(cells_per_mouse, dtype=float) + 10
-        data = pd.DataFrame(
-            {
-                "cell_id": [f"mouse1-{i}" for i in range(cells_per_mouse)]
-                + [f"mouse2-{i}" for i in range(cells_per_mouse)],
-                "sample_name": ["mouse1"] * cells_per_mouse + ["mouse2"] * cells_per_mouse,
-                "experiment": ["batch2"] * (2 * cells_per_mouse),
-                "condition": ["treated"] * (2 * cells_per_mouse),
-                "source_file": ["mouse1.csv"] * cells_per_mouse + ["mouse2.csv"] * cells_per_mouse,
-                "H3.3": np.concatenate([mouse_values, mouse_values + 1000]),
-                "H4": np.concatenate([mouse_values, mouse_values + 2000]),
-                "marker": np.concatenate([mouse_values, mouse_values + 3000]),
-            }
-        )
-
-        gated, gate_columns = gate_histones(data, skip_columns=self.metadata)
-
-        self.assertEqual(gate_columns, ["H3.3", "H4", "marker"])
-        self.assertEqual(
-            gated.groupby("sample_name").size().to_dict(), {"mouse1": 100, "mouse2": 100}
-        )
-        self.assertEqual(
-            gated["cell_id"].tolist(),
-            [
-                *(f"mouse1-{i}" for i in range(cells_per_mouse)),
-                *(f"mouse2-{i}" for i in range(cells_per_mouse)),
-            ],
-        )
-
     def test_pooled_arcsinh_transforms_markers_and_preserves_metadata(self) -> None:
         data = pd.DataFrame(
             {

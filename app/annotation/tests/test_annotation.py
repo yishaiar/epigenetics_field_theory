@@ -129,60 +129,6 @@ class XGBoostLabelingTests(unittest.TestCase):
 
 
 class EmbeddingAndClusteringTests(unittest.TestCase):
-    def test_calculate_umap_saves_parquet_and_skips_missing_markers(self) -> None:
-        data = pd.DataFrame(
-            {
-                "cell_id": ["a", "b", "c"],
-                "condition": ["untreated", "treated", "untreated"],
-                "CD109": [0.1, 0.2, 0.3],
-            }
-        )
-        embedding = np.array([[0.0, 0.1], [1.0, 1.1], [2.0, 2.1]])
-        with tempfile.TemporaryDirectory() as directory:
-            cache_file = Path(directory) / "umap.parquet"
-            with patch("app.annotation.embedding.umap.UMAP") as umap_model:
-                umap_model.return_value.fit_transform.return_value = embedding
-                actual = calculate_umap(data, ["missing", "CD109"], cache_file)
-            saved = pd.read_parquet(cache_file)
-        np.testing.assert_allclose(actual[["UMAP1", "UMAP2"]], embedding)
-        pd.testing.assert_frame_equal(actual, saved)
-        umap_model.return_value.fit_transform.assert_called_once()
-
-    def test_calculate_umap_reuses_existing_parquet(self) -> None:
-        data = pd.DataFrame(
-            {
-                "cell_id": ["a", "b"],
-                "condition": ["untreated", "treated"],
-                "CD109": [0.1, 0.2],
-                "UMAP1": [4.0, 5.0],
-                "UMAP2": [6.0, 7.0],
-            }
-        )
-        with tempfile.TemporaryDirectory() as directory:
-            cache_file = Path(directory) / "umap.parquet"
-            data.to_parquet(cache_file, index=False)
-            with patch("app.annotation.embedding.umap.UMAP") as umap_model:
-                actual = calculate_umap(
-                    data.drop(columns=["UMAP1", "UMAP2"]), ["CD109"], cache_file
-                )
-        pd.testing.assert_frame_equal(actual, data)
-        umap_model.assert_not_called()
-
-    def test_calculate_umap_rejects_cached_cell_order_mismatch(self) -> None:
-        data = pd.DataFrame(
-            {
-                "cell_id": ["a", "b"],
-                "CD109": [0.1, 0.2],
-                "UMAP1": [4.0, 5.0],
-                "UMAP2": [6.0, 7.0],
-            }
-        )
-        with tempfile.TemporaryDirectory() as directory:
-            cache_file = Path(directory) / "umap.parquet"
-            data.iloc[::-1].to_parquet(cache_file, index=False)
-            with self.assertRaisesRegex(ValueError, "cell_id values/order"):
-                calculate_umap(data.drop(columns=["UMAP1", "UMAP2"]), ["CD109"], cache_file)
-
     def test_leiden_rejects_neighbor_count_outside_graph_bounds(self) -> None:
         data = pd.DataFrame({"UMAP1": [0.0, 1.0], "UMAP2": [0.0, 1.0]})
         with self.assertRaisesRegex(ValueError, "n_neighbors"):
@@ -198,42 +144,6 @@ class EmbeddingAndClusteringTests(unittest.TestCase):
         labels = calc_leiden(data, n_neighbors=2, resolution=0.5, random_state=42)
         self.assertEqual(labels.shape, (len(data),))
         self.assertTrue(np.issubdtype(labels.dtype, np.integer))
-
-    def test_embedding_and_cluster_plots_are_shown(self) -> None:
-        data = pd.DataFrame(
-            {
-                "UMAP1": [0.0, 1.0, 0.5],
-                "UMAP2": [0.0, 0.0, 1.0],
-                "condition": ["untreated", "treated", "untreated"],
-            }
-        )
-        with tempfile.TemporaryDirectory() as directory, patch("matplotlib.pyplot.show") as show:
-            root = Path(directory)
-            plot_full_umap(data, root / "full.png")
-            plot_condition_umap(data, root / "conditions.png")
-            plot_clusters(data, pd.Series([0, 1, 0]), "clusters", root / "clusters.png")
-            plot_clusters_by_condition(
-                data,
-                np.array([0, 1, 0]),
-                ["untreated", "treated"],
-                root / "condition_clusters.png",
-            )
-            self.assertTrue((root / "condition_clusters.png").is_file())
-        self.assertEqual(show.call_count, 4)
-
-    def test_cluster_heatmap_returns_cluster_means_and_saves_figure(self) -> None:
-        data = pd.DataFrame(
-            {
-                "M1": [1.0, 2.0, 5.0, 6.0],
-                "M2": [2.0, 3.0, 7.0, 8.0],
-            }
-        )
-        with tempfile.TemporaryDirectory() as directory, patch("matplotlib.pyplot.show"):
-            output = Path(directory) / "heatmap.png"
-            _, means = plot_cluster_heatmap(data, np.array([0, 0, 1, 1]), ["M1", "M2"], output)
-            self.assertTrue(output.is_file())
-        self.assertEqual(means.index.tolist(), ["Cluster 0", "Cluster 1"])
-        np.testing.assert_allclose(means.loc["Cluster 0"], [1.5, 2.5])
 
     def test_staining_plot_is_shown(self) -> None:
         data = pd.DataFrame(

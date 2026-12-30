@@ -63,7 +63,7 @@ _processed_cytof_pipeline/
 
 # Generated experiment outputs
 /results/
-
+/results_in_vitro/
 # Local raw CyTOF inputs
 /data/
 /demo_data/
