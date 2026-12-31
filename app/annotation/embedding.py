@@ -138,7 +138,6 @@ def calculate_umap(
     n_neighbors: int = 15,
     min_dist: float = 0.001,
     random_state: int = 42,
-    condition_col: str = "condition",
 ) -> pd.DataFrame:
     """Load cached UMAP coordinates or calculate and cache them as Parquet.
 
@@ -156,7 +155,8 @@ def calculate_umap(
     Raises:
         ValueError: If the cache is misaligned or no usable markers remain.
     """
-    if cache_file.is_file():
+    cache_model_file = cache_file.with_suffix(".joblib")
+    if cache_file.is_file() and cache_model_file.is_file():
         embedded = pd.read_parquet(cache_file)
         if len(embedded) != len(data):
             raise ValueError("Cached UMAP row count does not match the input data")
@@ -170,10 +170,9 @@ def calculate_umap(
             raise ValueError("Cached UMAP cell_id values/order do not match the input data")
 
         # load model weights to save into experiment directory
-        cached_model = joblib.load(cache_file.with_suffix(".joblib"))
+        cached_model = joblib.load(cache_model_file)
         model = cached_model["model"]
         marker_cols = cached_model["marker_cols"]
-        # embedded = cached
     else:
         marker_cols = [
             marker
@@ -198,19 +197,11 @@ def calculate_umap(
         )
         embedding = np.asarray(model.fit_transform(matrix.to_numpy(dtype=float)), dtype=float)
         embedded = data.assign(UMAP1=embedding[:, 0], UMAP2=embedding[:, 1])
-        # embedded = pd.DataFrame(
-        #     {
-        #         "UMAP1": embedding[:, 0],
-        #         "UMAP2": embedding[:, 1],
-        #         "cell_id": data["cell_id"],
-        #     }
-        # )
-        # save model weights and result to parent directory
         cache_file.parent.mkdir(parents=True, exist_ok=True)
         embedded.to_parquet(cache_file, index=False)
         joblib.dump(
             {"model": model, "marker_cols": marker_cols},
-            cache_file.with_suffix(".joblib"),
+            cache_model_file,
             compress=3,
         )
 
