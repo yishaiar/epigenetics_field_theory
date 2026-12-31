@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 import pandas as pd
@@ -129,6 +129,28 @@ class XGBoostLabelingTests(unittest.TestCase):
 
 
 class EmbeddingAndClusteringTests(unittest.TestCase):
+    def test_umap_recomputes_when_cached_model_sidecar_is_missing(self) -> None:
+        data = pd.DataFrame({"cell_id": ["a", "b"], "marker": [0.1, 0.2]})
+        model = Mock()
+        model.fit_transform.return_value = np.array([[0.0, 0.1], [0.2, 0.3]])
+
+        with tempfile.TemporaryDirectory() as directory:
+            cache_file = Path(directory) / "cached_umap.parquet"
+            cache_file.touch()
+            output_file = Path(directory) / "output_umap.parquet"
+
+            with (
+                patch("app.annotation.embedding.umap.UMAP", return_value=model),
+                patch.object(pd.DataFrame, "to_parquet"),
+                patch("app.annotation.embedding.joblib.dump") as dump_model,
+            ):
+                embedded = calculate_umap(data, ["marker"], cache_file, output_file)
+
+        np.testing.assert_array_equal(embedded["UMAP1"], [0.0, 0.2])
+        np.testing.assert_array_equal(embedded["UMAP2"], [0.1, 0.3])
+        model.fit_transform.assert_called_once()
+        self.assertEqual(dump_model.call_count, 2)
+
     def test_leiden_rejects_neighbor_count_outside_graph_bounds(self) -> None:
         data = pd.DataFrame({"UMAP1": [0.0, 1.0], "UMAP2": [0.0, 1.0]})
         with self.assertRaisesRegex(ValueError, "n_neighbors"):

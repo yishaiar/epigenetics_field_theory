@@ -14,7 +14,16 @@ def attach_annotation_labels(
     df_clean = df.drop(columns=cols_to_remove, errors="ignore")
 
     n_expected = min(len(annotation_map), len(df))
-    merged_df = df_clean.merge(annotation_map, on=id_col, how="left", indicator=True)
+    # merged_df = df_clean.merge(annotation_map, on=id_col, how="left", indicator=True)
+    merged_df = df_clean.merge(
+        annotation_map,
+        on=id_col,
+        how="left",
+        indicator=True,
+        # Ensure each matched cell gets its annotations by ID without row duplication.
+        validate="one_to_one",
+    )
+
     n_added = (merged_df["_merge"] == "both").sum()
     merged_df = merged_df.drop(columns=["_merge"])
 
