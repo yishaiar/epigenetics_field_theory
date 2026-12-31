@@ -9,6 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import umap.umap_ as umap
+import joblib
 
 from app.config.config import METADATA_COLUMNS
 
@@ -92,19 +93,19 @@ def plot_full_umap(data: pd.DataFrame, out_file: Path) -> None:
 
 
 def plot_condition_umap(
-    data: pd.DataFrame,
+    UMAP: pd.DataFrame,
     out_file: Path,
     condition_col: str = "condition",
 ) -> None:
     """Save and display one UMAP panel for each condition in the data.
 
     Args:
-        data: Table containing coordinates and a condition column.
+        UMAP: Table containing coordinates and a condition column.
         out_file: Destination image path.
         condition_col: Column name defining the conditions.
     """
-    xlim, ylim = get_axis_limits(data["UMAP1"].to_numpy(), data["UMAP2"].to_numpy())
-    conditions_present = data[condition_col].dropna().unique().tolist()
+    xlim, ylim = get_axis_limits(UMAP["UMAP1"].to_numpy(), UMAP["UMAP2"].to_numpy())
+    conditions_present = UMAP[condition_col].dropna().unique().tolist()
     if not conditions_present:
         raise ValueError("No conditions found for UMAP plot")
     fig, axes = plt.subplots(
@@ -116,7 +117,7 @@ def plot_condition_umap(
     )
     axes = [axes] if len(conditions_present) == 1 else axes
     for ax, condition in zip(axes, conditions_present):
-        subset = data[data[condition_col] == condition]
+        subset = UMAP[UMAP[condition_col] == condition]
         ax.scatter(subset["UMAP1"], subset["UMAP2"], s=4, c="black", alpha=0.75, linewidths=0)
         ax.set(title=condition, xlabel="UMAP1", ylabel="UMAP2", xlim=xlim, ylim=ylim)
         ax.spines["top"].set_visible(False)
@@ -137,6 +138,7 @@ def calculate_umap(
     n_neighbors: int = 15,
     min_dist: float = 0.001,
     random_state: int = 42,
+    condition_col: str = "condition",
 ) -> pd.DataFrame:
     """Load cached UMAP coordinates or calculate and cache them as Parquet.
 
@@ -155,18 +157,23 @@ def calculate_umap(
         ValueError: If the cache is misaligned or no usable markers remain.
     """
     if cache_file.is_file():
-        cached = pd.read_parquet(cache_file)
-        if len(cached) != len(data):
+        embedded = pd.read_parquet(cache_file)
+        if len(embedded) != len(data):
             raise ValueError("Cached UMAP row count does not match the input data")
         if (
             "cell_id" in data
-            and "cell_id" in cached
+            and "cell_id" in embedded
             and not data["cell_id"]
             .reset_index(drop=True)
-            .equals(cached["cell_id"].reset_index(drop=True))
+            .equals(embedded["cell_id"].reset_index(drop=True))
         ):
             raise ValueError("Cached UMAP cell_id values/order do not match the input data")
-        embedded = cached
+
+        # load model weights to save into experiment directory
+        cached_model = joblib.load(cache_file.with_suffix(".joblib"))
+        model = cached_model["model"]
+        marker_cols = cached_model["marker_cols"]
+        # embedded = cached
     else:
         marker_cols = [
             marker
@@ -191,10 +198,28 @@ def calculate_umap(
         )
         embedding = np.asarray(model.fit_transform(matrix.to_numpy(dtype=float)), dtype=float)
         embedded = data.assign(UMAP1=embedding[:, 0], UMAP2=embedding[:, 1])
+        # embedded = pd.DataFrame(
+        #     {
+        #         "UMAP1": embedding[:, 0],
+        #         "UMAP2": embedding[:, 1],
+        #         "cell_id": data["cell_id"],
+        #     }
+        # )
+        # save model weights and result to parent directory
         cache_file.parent.mkdir(parents=True, exist_ok=True)
         embedded.to_parquet(cache_file, index=False)
+        joblib.dump(
+            {"model": model, "marker_cols": marker_cols},
+            cache_file.with_suffix(".joblib"),
+            compress=3,
+        )
 
-    # save to exoeriment directory as well
+    # save model weights and result to experiment directory as well
     UMAP_FILE.parent.mkdir(parents=True, exist_ok=True)
     embedded.to_parquet(UMAP_FILE, index=False)
+    joblib.dump(
+        {"model": model, "marker_cols": marker_cols},
+        UMAP_FILE.with_suffix(".joblib"),
+        compress=3,
+    )
     return embedded

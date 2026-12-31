@@ -16,6 +16,7 @@ import seaborn as sns
 from scipy.sparse import triu
 from sklearn.neighbors import kneighbors_graph
 from matplotlib.colors import ListedColormap
+from matplotlib.colors import to_rgba
 
 
 def calc_leiden(
@@ -90,10 +91,20 @@ def plot_clusters(
 
     values = values.astype(str)
     clusters = np.unique(values[values != "-1"])
-    cmap = {
-        "classic": "#E60000",
-        "basal": "#0066CC",
-    }
+    # cmap = {
+    #     "classic": "#E60000",
+    #     "basal": "#0066CC",
+    # }
+    default_cmap = plt.get_cmap("tab20", max(len(clusters), 1))
+
+    cmap = {cluster: default_cmap(index) for index, cluster in enumerate(clusters)}
+
+    cmap.update(
+        {
+            "classic": to_rgba("#E60000"),
+            "basal": to_rgba("#0066CC"),
+        }
+    )
     fig, ax = plt.subplots(figsize=figsize)
     _draw_cluster_points(ax, data, values, clusters, cmap, point_size)
     ax.set(title=title, xlabel="UMAP1", ylabel="UMAP2", aspect="equal")
